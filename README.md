@@ -60,8 +60,20 @@ network the high-frequency basis it needs. This is the single largest improvemen
 **0.0386 → 0.0207**, and visually the difference between a thick band and a readable
 outline.
 
-**Sampling settings.** `x0` is clamped to the data range, and the sampler runs in
-float64 with a guard band. Both are described under Numerical stability below.
+**Clamping `x0` in DDIM.** The sampler recovers the clean point by dividing by
+`sqrt(alpha_bar)`, which is about 5e-5 at `t = 999`, so any noise error is amplified
+by four orders of magnitude. Clamping `x0` to the data range is worth about 3.9×:
+
+| Seed | Chamfer, no clamp | Chamfer, clamped to 1.1 |
+| --- | --- | --- |
+| 0 | 0.0793 | 0.0207 |
+| 1 | 0.0782 | 0.0201 |
+| 2 | 0.0786 | 0.0198 |
+| **mean** | **0.0787** | **0.0202** |
+
+The unclamped samples stay roughly in range rather than blowing up, but the shape is
+visibly looser. The float64 arithmetic and guard band that keep the sampler finite at
+large step counts are described under Numerical stability below.
 
 ## How it works
 
@@ -119,7 +131,7 @@ deterministic:
 
 ```bash
 python3 -m pip install -r requirements.txt
-python3 scripts/train_and_sample.py      # about 4 minutes on CPU
+python3 scripts/train_and_sample.py      # about 90 s on CPU (measured)
 python3 tests/test_diffusion.py          # 45 checks
 ```
 

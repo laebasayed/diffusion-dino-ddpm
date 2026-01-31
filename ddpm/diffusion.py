@@ -4,14 +4,17 @@ Forward process, training, and sampling.
 Everything the assignment asks to be written by hand lives here: the forward
 diffusion, the noise-prediction loss, the DDPM reverse process, and a DDIM sampler.
 
-The one detail that is easy to get wrong is the DDIM update. The estimated clean
-point x0 = (x_t - sqrt(1-a_bar) * eps) / sqrt(a_bar) divides by sqrt(a_bar), which is
-small near the end of the forward process, so a moderately wrong noise estimate
-produces a badly wrong x0 and that error is carried forward by every later step.
-Clamping x0 to the data range keeps the estimate in scope, and it cuts the Chamfer
-distance by about 3.5x: 0.140 averaged over three seeds without the clamp, 0.040 with
-it. The failure is a quality problem rather than a blow-up -- the samples stay roughly
-in range either way -- but the shape is visibly looser without the clamp.
+The two details that are easy to get wrong are both in the DDIM update.
+
+The estimated clean point x0 = (x_t - sqrt(1-a_bar) * eps) / sqrt(a_bar) divides by
+sqrt(a_bar), which is about 5e-5 at t=999, so a moderate noise error produces a badly
+wrong x0 and every later step inherits it. Clamping x0 to the data range cuts the
+Chamfer distance by about 3.9x on the final model: 0.0787 averaged over three seeds
+without the clamp, 0.0202 with it.
+
+The same division overflows float32 once the step count is large enough, which is what
+the float64 arithmetic and the guard band in sample_ddim are for. See that function for
+the details.
 """
 
 import torch
