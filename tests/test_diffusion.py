@@ -16,7 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ddpm.data import load_dino, denormalize
 from ddpm.diffusion import chamfer_distance, q_sample, sample_ddim, sample_ddpm, train
-from ddpm.network import NoisePredictor, SinusoidalEmbedding
+from ddpm.network import FourierFeatures, NoisePredictor, SinusoidalEmbedding
 from ddpm.schedule import CosineSchedule, LinearSchedule, make_schedule
 
 
@@ -73,6 +73,68 @@ def test_embedding_properties():
                     emb(torch.tensor([0, 1, 500, 999])))
     off_diagonal = d[~torch.eye(4, dtype=torch.bool)]
     check(float(off_diagonal.min()) > 1e-3, "different timesteps embed differently")
+
+
+def test_fourier_features():
+    ff = FourierFeatures(n_freq=8)
+    x = torch.tensor([[0.3, -0.7], [1.0, 0.0]])
+    out = ff(x)
+    check(out.shape == (2, 2 + 4 * 8),
+          f"Fourier features expand 2 inputs to {2 + 4 * 8}, got {tuple(out.shape)}")
+    check(torch.isfinite(out).all(), "Fourier features are finite")
+    check(float(out.abs().max()) <= 1.0 + 1e-6, "Fourier features stay within [-1, 1]")
+
+    # the raw coordinates must pass through, so the network can still see position
+    check(torch.allclose(out[:, :2], x), "the first two columns are the raw coordinates")
+
+    # layout is [x, y, sin(2^k pi x)..., cos(2^k pi x)..., sin(2^k pi y)..., ...]
+    # so within the sin-x block the last entry is the highest octave
+    a = ff(torch.tensor([[0.0, 0.0]]))[0]
+    b = ff(torch.tensor([[1e-3, 0.0]]))[0]
+    diff = (a - b).abs()
+    low_octave_x = float(diff[2])
+    high_octave_x = float(diff[2 + 7])
+    check(high_octave_x > low_octave_x,
+          f"higher octaves vary faster ({low_octave_x:.5f} -> {high_octave_x:.5f})")
+    check(float(diff[18:26].sum()) > 0,
+          "a change in x also moves the sin-y block, because the frequencies are shared")
+
+    ff0 = FourierFeatures(n_freq=0)
+    check(torch.allclose(ff0(x), x), "n_freq=0 makes the module an identity")
+
+
+def test_ddim_stable_at_many_steps():
+    """
+    Regression test for the NaN failure: with float32 arithmetic and no guard band,
+    DDIM produced NaNs once the step count reached about 200, because the update
+    divides by sqrt(alpha_bar) which is around 5e-5 at t=999.
+    """
+    model = NoisePredictor(hidden=32, time_dim=16)
+    s = make_schedule("cosine")
+
+    for steps in (50, 100, 200, 500):
+        pts = sample_ddim(model, s, n=64, steps=steps,
+                          generator=torch.Generator().manual_seed(0))
+        check(bool(torch.isfinite(pts).all()),
+              f"DDIM output is finite at {steps} steps")
+
+    clamps = sample_ddim(model, s, n=32, steps=100, x0_clip=None,
+                         generator=torch.Generator().manual_seed(0))
+    check(bool(torch.isfinite(clamps).all()),
+          "DDIM is finite with the clamp disabled (ablation path)")
+
+
+def test_ddim_guard_band():
+    """The guard band must bound the output, however badly the network behaves."""
+    class Garbage(torch.nn.Module):
+        def forward(self, x, t):
+            return torch.full_like(x, 1e6)
+
+    pts = sample_ddim(Garbage(), make_schedule("cosine"), n=32, steps=20,
+                      guard=3.0, generator=torch.Generator().manual_seed(0))
+    check(bool(torch.isfinite(pts).all()), "DDIM survives a divergent network")
+    check(float(pts.abs().max()) <= 3.0 + 1e-5,
+          f"output stays inside the guard band ({float(pts.abs().max()):.3f})")
 
 
 def test_normalisation_roundtrip():
@@ -152,6 +214,9 @@ def main():
     test_schedule_monotonic()
     test_forward_process_endpoints()
     test_embedding_properties()
+    test_fourier_features()
+    test_ddim_stable_at_many_steps()
+    test_ddim_guard_band()
     test_normalisation_roundtrip()
     test_chamfer_properties()
     test_ddim_deterministic()

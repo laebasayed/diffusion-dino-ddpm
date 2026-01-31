@@ -104,10 +104,13 @@ def main():
     # weights are drawn before that call, so without this line every run starts from a
     # different network and the reported metrics shift between runs.
     torch.manual_seed(SEED)
-    model = NoisePredictor(hidden=128, time_dim=64, depth=3)
-    n_params = sum(p.numel() for p in model.parameters())
+    model = NoisePredictor(hidden=256, time_dim=64, depth=3, n_freq=8)
+    n_params = model.n_parameters
     model, history = train(model, schedule, data, steps=STEPS, seed=SEED)
     plot_loss(history, os.path.join(FIGURES, "training_loss.png"))
+
+    # save before sampling, so a sampling-stage error does not waste the training run
+    torch.save(model.state_dict(), os.path.join(HERE, "model.pt"))
 
     ddpm_norm = sample_ddpm(model, schedule, n=1000,
                             generator=torch.Generator().manual_seed(SEED))
@@ -131,6 +134,7 @@ def main():
         "",
         f"dataset points              {len(raw)}",
         f"network parameters          {n_params:,}",
+        f"input encoding              Fourier features, 8 octaves",
         f"training steps              {STEPS}",
         f"schedule                    {schedule.name}",
         "",
@@ -159,7 +163,6 @@ def main():
     with open(os.path.join(FIGURES, "metrics.txt"), "w") as handle:
         handle.write(text + "\n")
 
-    torch.save(model.state_dict(), os.path.join(HERE, "model.pt"))
     print("\nfigures written to", FIGURES)
 
 

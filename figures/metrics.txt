@@ -3,7 +3,8 @@ Diffusion model on the 2D dino dataset - run summary
 torch 2.4.1+cpu   numpy 1.24.4   python 3.8.10
 
 dataset points              142
-network parameters          41,858
+network parameters          157,442
+input encoding              Fourier features, 8 octaves
 training steps              40000
 schedule                    cosine
 
@@ -11,18 +12,18 @@ chamfer distance is reported in both unit systems: it is measured on the
 normalised points, and the raw figure is 48.3x larger because the data span
 is 96.5 units, so the two numbers describe the same error.
 
-chamfer DDPM   normalised   0.0402
-chamfer DDIM   normalised   0.0403
-chamfer DDPM   raw units    1.9408
-chamfer DDIM   raw units    1.9461
+chamfer DDPM   normalised   0.0177
+chamfer DDIM   normalised   0.0207
+chamfer DDPM   raw units    0.8560
+chamfer DDIM   raw units    0.9986
 coverage is measured on the normalised points within a radius of 0.1,
 which is about 4.8 units on the original 96.5-unit span.
 
 coverage DDPM                          100.0%
 coverage DDIM                          100.0%
 
-DDIM x range, clamped       [21.9, 104.3]
-DDIM x range, unclamped     [2.6, 115.4]
+DDIM x range, clamped       [22.0, 98.4]
+DDIM x range, unclamped     [21.4, 98.8]
 real x range                [22.3, 98.2]
 
-final training loss         0.2774
+final training loss         0.2673
