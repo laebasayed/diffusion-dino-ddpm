@@ -150,8 +150,6 @@ scripts/
   train_and_sample.py   trains, samples, writes every figure and metrics.txt
 tests/
   test_diffusion.py     45 property and regression checks
-docs/
-  DDPM_Complete_Learning_Guide.md   background notes on OOP, PyTorch and the theory
 ```
 
 ## The dataset
